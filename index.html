@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0284c7">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Agung Teknik">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <title>Agung Teknik - Jadwal & Pengingat Servis AC</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style id="app-style">
+        @keyframes pulseRed {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+        }
+        .pulse-danger {
+            animation: pulseRed 1.5s infinite;
+        }
+        body {
+            padding-bottom: 5.5rem;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input, textarea, select {
+            user-select: text;
+        }
+        @media (min-width: 768px) {
+            body {
+                padding-bottom: 2rem;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Banner Alarm Keras Aktif (5 Menit) -->
+    <div id="active-alarm-banner" class="hidden sticky top-0 z-50 bg-red-600 text-white px-4 py-4 shadow-2xl border-b-4 border-red-800">
+        <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3 text-center sm:text-left">
+                <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 animate-bounce">
+                    <i data-lucide="bell-ring" class="w-7 h-7 text-white"></i>
+                </div>
+                <div>
+                    <div class="flex items-center justify-center sm:justify-start gap-2">
+                        <span class="px-2 py-0.5 rounded bg-white text-red-700 text-[11px] font-extrabold uppercase tracking-wider">ALARM KUNJUNGAN</span>
+                        <span id="alarm-countdown" class="text-xs font-mono bg-red-800/80 px-2 py-0.5 rounded">05:00</span>
+                    </div>
+                    <h3 id="alarm-banner-title" class="font-extrabold text-base sm:text-lg mt-0.5">Waktunya Kunjungan Servis AC!</h3>
+                    <p id="alarm-banner-desc" class="text-xs sm:text-sm text-red-100">Jadwal cuci AC telah tiba.</p>
+                </div>
+            </div>
+            <button onclick="stopAlarmCompletely()" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white text-red-700 hover:bg-red-50 font-extrabold text-sm shadow-lg transition transform active:scale-95 flex items-center justify-center gap-2 shrink-0">
+                <i data-lucide="bell-off" class="w-5 h-5"></i>
+                <span>MATIKAN ALARM</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Header Aplikasi -->
+    <header class="bg-gradient-to-r from-brand-700 via-brand-600 to-sky-600 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-inner">
+                    <i data-lucide="snowflake" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg sm:text-xl tracking-tight leading-none">Agung Teknik</h1>
+                    <p class="text-[11px] text-sky-100 mt-1">Jadwal & Pengingat Cuci AC</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Tombol Izinkan Notifikasi -->
+                <button id="btn-notif-perm" onclick="requestBackgroundNotificationPermission()" title="Izinkan Notifikasi" class="px-2.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold shadow-sm transition flex items-center gap-1.5 active:scale-95">
+                    <i data-lucide="bell-plus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Izinkan Notif</span>
+                </button>
+
+                <!-- Tombol Instal PWA -->
+                <button id="btn-install-pwa" onclick="triggerInstallPWA()" class="hidden px-2.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 active:scale-95">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    <span>Instal App</span>
+                </button>
+
+                <!-- Tombol Suara Alarm -->
+                <button id="btn-sound-toggle" onclick="toggleSound()" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 transition flex items-center gap-1.5 text-xs font-semibold" title="Aktif/Bisukan Suara Alarm">
+                    <i id="icon-sound" data-lucide="volume-2" class="w-4 h-4"></i>
+                    <span id="label-sound" class="hidden md:inline">Suara Aktif</span>
+                </button>
+
+                <!-- Tombol Tambah Unit (Desktop) -->
+                <button onclick="openModal()" class="hidden md:flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-brand-700 hover:bg-sky-50 font-bold text-xs shadow-md transition active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Tambah Jadwal</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="max-w-5xl w-full mx-auto px-4 pt-5 flex-1 space-y-5">
+
+        <!-- Kartu Statistik Ringkas -->
+        <section class="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div onclick="setFilter('overdue')" class="cursor-pointer bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm hover:border-red-300 transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] sm:text-xs font-semibold text-slate-500">Jatuh Tempo</span>
+                    <span class="w-7 h-7 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
+                        <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <p id="stat-overdue" class="text-2xl sm:text-3xl font-extrabold text-red-600 mt-1.5">0</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Perlu segera dicuci</p>
+            </div>
+
+            <div onclick="setFilter('upcoming')" class="cursor-pointer bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm hover:border-amber-300 transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] sm:text-xs font-semibold text-slate-500">Segera (&le;14h)</span>
+                    <span class="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <i data-lucide="clock" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <p id="stat-upcoming" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1.5">0</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Mendekati jadwal</p>
+            </div>
+
+            <div onclick="setFilter('good')" class="cursor-pointer bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] sm:text-xs font-semibold text-slate-500">Terjadwal</span>
+                    <span class="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <p id="stat-good" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1.5">0</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">Masih aman</p>
+            </div>
+        </section>
+
+        <!-- Pencarian & Filter Tab -->
+        <section class="space-y-3">
+            <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="search-input" oninput="handleSearch(this.value)" placeholder="Cari nama customer, lokasi, nomor HP, atau merek AC..." class="w-full pl-10 pr-10 py-3 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm">
+                <button id="btn-clear-search" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+                <div class="flex items-center gap-1.5">
+                    <button onclick="setFilter('all')" id="filter-all" class="filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-600 text-white shadow-sm transition">Semua</button>
+                    <button onclick="setFilter('overdue')" id="filter-overdue" class="filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">Jatuh Tempo</button>
+                    <button onclick="setFilter('upcoming')" id="filter-upcoming" class="filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">Segera</button>
+                    <button onclick="setFilter('good')" id="filter-good" class="filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">Aman</button>
+                </div>
+
+                <button onclick="testAlarmSound()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 text-xs font-bold transition">
+                    <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                    <span>Tes Alarm</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Daftar Kartu Jadwal AC -->
+        <section id="units-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Kartu akan dirender via JavaScript -->
+        </section>
+
+        <!-- State Kosong -->
+        <div id="empty-state" class="hidden bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+            <div class="w-14 h-14 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
+                <i data-lucide="calendar-plus" class="w-7 h-7"></i>
+            </div>
+            <h3 class="font-bold text-slate-800 text-base">Belum Ada Jadwal Servis AC</h3>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto">Tambahkan jadwal kunjungan cuci atau servis AC pelanggan agar alarm pengingat otomatis berbunyi tepat waktu.</p>
+            <button onclick="openModal()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md transition">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Buat Jadwal Pertama</span>
+            </button>
+        </div>
+
+    </main>
+
+    <!-- Footer & Alat Backup / Download Aplikasi -->
+    <footer class="max-w-5xl mx-auto px-4 py-8 text-center text-xs text-slate-400 space-y-3 mb-14 md:mb-0">
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <button onclick="downloadStandaloneApp()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold shadow-sm transition active:scale-95">
+                <i data-lucide="download" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>Download File Aplikasi (.html)</span>
+            </button>
+            <button onclick="exportBackupData()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold shadow-sm transition active:scale-95">
+                <i data-lucide="database-backup" class="w-3.5 h-3.5 text-emerald-600"></i>
+                <span>Backup Data (.json)</span>
+            </button>
+            <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold shadow-sm transition active:scale-95 cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5 text-brand-600"></i>
+                <span>Restore Data (.json)</span>
+                <input type="file" accept=".json,application/json" onchange="importBackupData(event)" class="hidden">
+            </label>
+        </div>
+        <p><strong>Agung Teknik</strong> &bull; Aplikasi Pengingat Jadwal Cuci & Servis AC &bull; Data tersimpan aman di perangkat Anda</p>
+    </footer>
+
+    <!-- Bottom Navigation Bar (Tampilan Aplikasi Mobile) -->
+    <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] md:hidden">
+        <div class="grid grid-cols-4 h-16 max-w-md mx-auto px-2">
+            <button onclick="scrollToTopSection('home')" id="nav-home" class="flex flex-col items-center justify-center gap-1 text-brand-600 font-semibold transition active:scale-95">
+                <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+                <span class="text-[10px]">Jadwal</span>
+            </button>
+            <button onclick="openModal()" id="nav-add" class="flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-brand-600 font-medium transition active:scale-95">
+                <div class="w-8 h-8 -mt-3 rounded-full bg-brand-600 text-white flex items-center justify-center shadow-md shadow-brand-500/30">
+                    <i data-lucide="plus" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[10px] font-semibold text-brand-700">Tambah</span>
+            </button>
+            <button onclick="testAlarmSound()" id="nav-alarm" class="flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-amber-600 font-medium transition active:scale-95">
+                <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                <span class="text-[10px]">Tes Alarm</span>
+            </button>
+            <button onclick="scrollToTopSection('tools')" id="nav-tools" class="flex flex-col items-center justify-center gap-1 text-slate-500 hover:text-indigo-600 font-medium transition active:scale-95">
+                <i data-lucide="smartphone" class="w-5 h-5"></i>
+                <span class="text-[10px]">App / Backup</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Modal Tambah / Edit Jadwal AC -->
+    <div id="unit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-100 max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
+                        <i data-lucide="wrench" class="w-4 h-4"></i>
+                    </div>
+                    <h2 id="modal-title" class="font-extrabold text-slate-800 text-base">Tambah Jadwal Servis AC</h2>
+                </div>
+                <button onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="unit-form" onsubmit="saveUnit(event)" class="p-5 overflow-y-auto space-y-4">
+                <input type="hidden" id="unit-id">
+
+                <!-- Data Customer -->
+                <div class="bg-sky-50/70 p-3.5 rounded-2xl border border-sky-100 space-y-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-brand-700 flex items-center gap-1.5">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                        <span>Data Customer / Pelanggan</span>
+                    </p>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Customer *</label>
+                        <input type="text" id="customer-name" required placeholder="Contoh: Bapak Budi Santoso" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor WhatsApp / HP Customer</label>
+                        <div class="flex gap-2">
+                            <input type="tel" id="customer-phone" placeholder="Contoh: 081234567890" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <button type="button" onclick="pickCustomerContact()" class="px-3 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs transition active:scale-95" title="Ambil dari Kontak HP">
+                                <i data-lucide="contact" class="w-4 h-4"></i>
+                                <span>Kontak</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Data Unit & Lokasi -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Lokasi / Alamat / Ruangan *</label>
+                        <input type="text" id="unit-name" required placeholder="Contoh: Jl. Merpati No. 5 / Kamar Utama" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Merek & PK AC</label>
+                        <input type="text" id="unit-brand" placeholder="Contoh: Daikin 1 PK Inverter" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <!-- Tanggal & Jam Kunjungan -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Jadwal Servis *</label>
+                        <input type="date" id="service-date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jam Kunjungan (Alarm) *</label>
+                        <input type="time" id="visit-time" required value="09:00" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <!-- Siklus & Jenis Layanan -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Siklus Cuci Rutin</label>
+                        <select id="cycle-months" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="1">Setiap 1 Bulan</option>
+                            <option value="2">Setiap 2 Bulan</option>
+                            <option value="3" selected>Setiap 3 Bulan (Standar)</option>
+                            <option value="4">Setiap 4 Bulan</option>
+                            <option value="6">Setiap 6 Bulan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Jenis Pekerjaan</label>
+                        <select id="service-type" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="Cuci Steam AC">Cuci Steam AC</option>
+                            <option value="Cuci + Isi Freon">Cuci + Isi Freon</option>
+                            <option value="Bongkar Pasang AC">Bongkar Pasang AC</option>
+                            <option value="Perbaikan / Cek Error">Perbaikan / Cek Error</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
+                    <textarea id="unit-notes" rows="2" placeholder="Contoh: Bawa tangga lipat, freon R32..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center gap-2.5">
+                    <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">Batal</button>
+                    <button type="submit" class="flex-2 w-2/3 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-lg shadow-brand-500/30 transition active:scale-95">Simpan Jadwal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast / Kotak Pesan Pengganti Alert -->
+    <div id="toast-box" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs font-medium">
+        <i id="toast-icon" data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0"></i>
+        <span id="toast-message" class="flex-1">Pesan notifikasi</span>
+    </div>
+
+    <script>
+        // Simpan salinan HTML asli (sebelum dirender) untuk fitur "Download File Aplikasi"
+        const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML + '\n</body>\n</html>';
+
+        // ==========================================
+        // INISIALISASI STATE & PENYIMPANAN LOKAL
+        // ==========================================
+        const STORAGE_KEY = 'agung_teknik_ac_schedules_v2';
+        let units = [];
+        let currentFilter = 'all';
+        let searchQuery = '';
+        let isSoundEnabled = true;
+
+        // Variabel Alarm 5 Menit
+        let audioCtx = null;
+        let alarmInterval = null;
+        let alarmCountdownInterval = null;
+        let alarmRemainingSeconds = 300; // 5 menit = 300 detik
+        let triggeredAlarmIds = new Set();
+        let deferredInstallPrompt = null;
+
+        // Tanggal LOKAL (YYYY-MM-DD) - bukan UTC, supaya benar di zona WIB
+        function toLocalDateStr(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+        function todayLocalStr() {
+            return toLocalDateStr(new Date());
+        }
+
+        // Data Contoh Awal jika masih kosong
+        function getDefaultUnits() {
+            const today = new Date();
+            const todayStr = toLocalDateStr(today);
+            const later = new Date(today);
+            later.setDate(today.getDate() + 10);
+            const laterStr = toLocalDateStr(later);
+
+            return [
+                {
+                    id: 'demo-1',
+                    customerName: 'Bapak Hendra Wijaya',
+                    customerPhone: '081234567890',
+                    name: 'Jl. Melati Indah Blok B2 (Ruang Tamu)',
+                    brand: 'Daikin 1.5 PK Inverter',
+                    serviceDate: todayStr,
+                    visitTime: '10:00',
+                    cycleMonths: 3,
+                    serviceType: 'Cuci Steam AC',
+                    notes: 'Unit outdoor di balkon lantai 2'
+                },
+                {
+                    id: 'demo-2',
+                    customerName: 'Ibu Siti Aminah',
+                    customerPhone: '085712345678',
+                    name: 'Perum Green Garden Blok C4',
+                    brand: 'Panasonic 1 PK Standard',
+                    serviceDate: laterStr,
+                    visitTime: '14:00',
+                    cycleMonths: 3,
+                    serviceType: 'Cuci + Isi Freon',
+                    notes: 'Cek tekanan freon R32'
+                }
+            ];
+        }
+
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    units = JSON.parse(raw);
+                } else {
+                    units = getDefaultUnits();
+                    saveData();
+                }
+            } catch (e) {
+                console.error('Gagal memuat data:', e);
+                units = [];
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(units));
+                syncSchedulesToServiceWorker();
+            } catch (e) {
+                showToast('Gagal menyimpan data ke memori perangkat.', 'alert-triangle');
+            }
+        }
+
+        // ==========================================
+        // NOTIFIKASI TOAST (PENGGANTI ALERT)
+        // ==========================================
+        let toastTimeout = null;
+        function showToast(message, iconName = 'check-circle-2') {
+            const box = document.getElementById('toast-box');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+
+            msgEl.textContent = message;
+            iconEl.setAttribute('data-lucide', iconName);
+            if (window.lucide) lucide.createIcons();
+
+            box.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3500);
+        }
+
+        // ==========================================
+        // SISTEM AUDIO ALARM KERAS (WEB AUDIO API)
+        // ==========================================
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Membunyikan satu siklus nada alarm nyaring (gelombang ganda)
+        function playLoudAlarmBurst() {
+            if (!isSoundEnabled) return;
+            try {
+                ensureAudioContext();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+                const notes = [880, 1174.66, 880, 1318.51, 1046.5, 1318.51];
+
+                notes.forEach((freq, idx) => {
+                    const startTime = now + idx * 0.18;
+                    const duration = 0.15;
+
+                    const osc1 = audioCtx.createOscillator();
+                    const osc2 = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+
+                    osc1.type = 'square';
+                    osc2.type = 'sawtooth';
+                    osc1.frequency.setValueAtTime(freq, startTime);
+                    osc2.frequency.setValueAtTime(freq * 1.005, startTime);
+
+                    gainNode.gain.setValueAtTime(0.01, startTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.35, startTime + 0.02);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+
+                    osc1.connect(gainNode);
+                    osc2.connect(gainNode);
+                    gainNode.connect(audioCtx.destination);
+
+                    osc1.start(startTime);
+                    osc2.start(startTime);
+                    osc1.stop(startTime + duration);
+                    osc2.stop(startTime + duration);
+                });
+
+                if ('vibrate' in navigator) {
+                    navigator.vibrate([400, 150, 400, 150, 600]);
+                }
+            } catch (err) {
+                console.warn('Audio belum diizinkan browser sebelum interaksi user:', err);
+            }
+        }
+
+        // Memulai Alarm Keras selama 5 Menit (300 detik)
+        function startFiveMinuteAlarm(unit) {
+            stopAlarmCompletely(true);
+
+            const banner = document.getElementById('active-alarm-banner');
+            const titleEl = document.getElementById('alarm-banner-title');
+            const descEl = document.getElementById('alarm-banner-desc');
+
+            titleEl.textContent = `Waktunya Kunjungan: ${unit.customerName || unit.name}`;
+            descEl.textContent = `${unit.serviceType} (${unit.name}) • Pukul ${unit.visitTime} WIB`;
+            banner.classList.remove('hidden');
+
+            alarmRemainingSeconds = 300;
+            updateAlarmCountdownUI();
+
+            playLoudAlarmBurst();
+            alarmInterval = setInterval(() => {
+                playLoudAlarmBurst();
+            }, 2200);
+
+            alarmCountdownInterval = setInterval(() => {
+                alarmRemainingSeconds--;
+                updateAlarmCountdownUI();
+                if (alarmRemainingSeconds <= 0) {
+                    stopAlarmCompletely();
+                }
+            }, 1000);
+
+            sendSystemNotification(
+                `ALARM KUNJUNGAN AC - Agung Teknik`,
+                `Customer: ${unit.customerName || '-'} | ${unit.name} (${unit.serviceType}) pukul ${unit.visitTime}`
+            );
+        }
+
+        function updateAlarmCountdownUI() {
+            const mins = String(Math.floor(alarmRemainingSeconds / 60)).padStart(2, '0');
+            const secs = String(alarmRemainingSeconds % 60).padStart(2, '0');
+            const el = document.getElementById('alarm-countdown');
+            if (el) el.textContent = `${mins}:${secs}`;
+        }
+
+        function stopAlarmCompletely(silent = false) {
+            if (alarmInterval) {
+                clearInterval(alarmInterval);
+                alarmInterval = null;
+            }
+            if (alarmCountdownInterval) {
+                clearInterval(alarmCountdownInterval);
+                alarmCountdownInterval = null;
+            }
+            if ('vibrate' in navigator) {
+                navigator.vibrate(0);
+            }
+            const banner = document.getElementById('active-alarm-banner');
+            if (banner) banner.classList.add('hidden');
+            if (!silent) {
+                showToast('Alarm kunjungan telah dimatikan.', 'bell-off');
+            }
+        }
+
+        function testAlarmSound() {
+            ensureAudioContext();
+            isSoundEnabled = true;
+            updateSoundButtonUI();
+            startFiveMinuteAlarm({
+                customerName: 'Tes Alarm Agung Teknik',
+                name: 'Simulasi Jadwal Cuci AC',
+                serviceType: 'Cuci Steam AC',
+                visitTime: new Date().toTimeString().slice(0, 5)
+            });
+        }
+
+        function toggleSound() {
+            isSoundEnabled = !isSoundEnabled;
+            if (isSoundEnabled) {
+                ensureAudioContext();
+                showToast('Suara alarm diaktifkan.', 'volume-2');
+            } else {
+                stopAlarmCompletely(true);
+                showToast('Suara alarm dibisukan.', 'volume-x');
+            }
+            updateSoundButtonUI();
+        }
+
+        function updateSoundButtonUI() {
+            const icon = document.getElementById('icon-sound');
+            const label = document.getElementById('label-sound');
+            if (icon) {
+                icon.setAttribute('data-lucide', isSoundEnabled ? 'volume-2' : 'volume-x');
+                if (window.lucide) lucide.createIcons();
+            }
+            if (label) {
+                label.textContent = isSoundEnabled ? 'Suara Aktif' : 'Bisu';
+            }
+        }
+
+        // ==========================================
+        // PEMANTAU WAKTU REAL-TIME (CEK TIAP 5 DETIK)
+        // ==========================================
+        function checkScheduledAlarms() {
+            const now = new Date();
+            const todayStr = toLocalDateStr(now);
+            const currentHHMM = now.toTimeString().slice(0, 5);
+
+            units.forEach(unit => {
+                if (!unit.serviceDate || !unit.visitTime) return;
+                const alarmKey = `${unit.id}_${unit.serviceDate}_${unit.visitTime}`;
+
+                if (unit.serviceDate === todayStr && unit.visitTime === currentHHMM) {
+                    if (!triggeredAlarmIds.has(alarmKey)) {
+                        triggeredAlarmIds.add(alarmKey);
+                        startFiveMinuteAlarm(unit);
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // PERHITUNGAN STATUS JADWAL & RENDER KARTU
+        // ==========================================
+        function getScheduleStatus(serviceDateStr) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const target = new Date(serviceDateStr + 'T00:00:00');
+            const diffTime = target - today;
+            const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) {
+                return {
+                    category: 'overdue',
+                    diffDays,
+                    badgeText: `Terlambat ${Math.abs(diffDays)} hari`,
+                    badgeClass: 'bg-red-100 text-red-700 border-red-200',
+                    cardBorder: 'border-red-300 ring-1 ring-red-100'
+                };
+            } else if (diffDays === 0) {
+                return {
+                    category: 'overdue',
+                    diffDays: 0,
+                    badgeText: 'JADWAL HARI INI',
+                    badgeClass: 'bg-red-600 text-white border-red-600 animate-pulse',
+                    cardBorder: 'border-red-400 ring-2 ring-red-100'
+                };
+            } else if (diffDays <= 14) {
+                return {
+                    category: 'upcoming',
+                    diffDays,
+                    badgeText: `${diffDays} hari lagi`,
+                    badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+                    cardBorder: 'border-amber-200'
+                };
+            } else {
+                return {
+                    category: 'good',
+                    diffDays,
+                    badgeText: `${diffDays} hari lagi`,
+                    badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                    cardBorder: 'border-slate-200/80'
+                };
+            }
+        }
+
+        function formatIndoDate(dateStr) {
+            if (!dateStr) return '-';
+            const options = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+            return new Date(dateStr + 'T00:00:00').toLocaleDateString('id-ID', options);
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.className = 'filter-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition';
+            });
+            const activeBtn = document.getElementById(`filter-${filter}`);
+            if (activeBtn) {
+                activeBtn.className = 'filter-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-600 text-white shadow-sm transition';
+            }
+            renderUnits();
+        }
+
+        function handleSearch(val) {
+            searchQuery = val.trim().toLowerCase();
+            const clearBtn = document.getElementById('btn-clear-search');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+            }
+            renderUnits();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('search-input');
+            if (input) input.value = '';
+            handleSearch('');
+        }
+
+        function scrollToTopSection(target) {
+            if (target === 'tools') {
+                window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
+        function renderUnits() {
+            const container = document.getElementById('units-container');
+            const emptyState = document.getElementById('empty-state');
+
+            let overdueCount = 0;
+            let upcomingCount = 0;
+            let goodCount = 0;
+
+            const enriched = units.map(u => {
+                const status = getScheduleStatus(u.serviceDate);
+                if (status.category === 'overdue') overdueCount++;
+                else if (status.category === 'upcoming') upcomingCount++;
+                else goodCount++;
+                return { ...u, status };
+            });
+
+            enriched.sort((a, b) => new Date(a.serviceDate) - new Date(b.serviceDate));
+
+            document.getElementById('stat-overdue').textContent = overdueCount;
+            document.getElementById('stat-upcoming').textContent = upcomingCount;
+            document.getElementById('stat-good').textContent = goodCount;
+
+            const filtered = enriched.filter(u => {
+                const matchFilter = currentFilter === 'all' || u.status.category === currentFilter;
+                const matchQuery = !searchQuery ||
+                    (u.customerName && u.customerName.toLowerCase().includes(searchQuery)) ||
+                    (u.name && u.name.toLowerCase().includes(searchQuery)) ||
+                    (u.brand && u.brand.toLowerCase().includes(searchQuery)) ||
+                    (u.customerPhone && u.customerPhone.toLowerCase().includes(searchQuery));
+                return matchFilter && matchQuery;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            container.innerHTML = filtered.map(u => {
+                const cleanPhone = (u.customerPhone || '').replace(/\D/g, '');
+                return `
+                <article class="bg-white rounded-3xl p-4 sm:p-5 border ${u.status.cardBorder} shadow-sm flex flex-col justify-between gap-4 transition hover:shadow-md">
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${u.status.badgeClass}">
+                                    ${u.status.badgeText}
+                                </span>
+                                <h3 class="font-extrabold text-slate-900 text-base mt-1.5 leading-snug">${escapeHTML(u.customerName || 'Pelanggan Umum')}</h3>
+                                <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-brand-600 shrink-0"></i>
+                                    <span>${escapeHTML(u.name)}</span>
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="editUnit('${u.id}')" class="p-2 rounded-xl text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition" title="Edit Jadwal">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteUnit('${u.id}')" class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Hapus Jadwal">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-100 text-xs">
+                            <div>
+                                <span class="text-[10px] font-semibold uppercase text-slate-400 block">Tanggal Servis</span>
+                                <span class="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-brand-600"></i>
+                                    ${formatIndoDate(u.serviceDate)}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-semibold uppercase text-slate-400 block">Jam Kunjungan</span>
+                                <span class="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                                    <i data-lucide="alarm-clock" class="w-3.5 h-3.5 text-amber-600"></i>
+                                    ${escapeHTML(u.visitTime || '09:00')} WIB
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span class="px-2.5 py-1 rounded-lg bg-sky-50 text-brand-700 font-semibold">
+                                ${escapeHTML(u.serviceType || 'Cuci Steam AC')}
+                            </span>
+                            ${u.brand ? `<span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium">${escapeHTML(u.brand)}</span>` : ''}
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600">Siklus ${u.cycleMonths} bln</span>
+                        </div>
+
+                        ${u.notes ? `<p class="text-[11px] text-slate-500 italic bg-amber-50/60 px-3 py-1.5 rounded-xl border border-amber-100/80">"${escapeHTML(u.notes)}"</p>` : ''}
+                    </div>
+
+                    <div class="space-y-2 pt-2 border-t border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <button onclick="shareToCustomer('${u.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 active:scale-95">
+                                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                                <span>Share Jadwal ke Customer</span>
+                            </button>
+                            ${cleanPhone ? `
+                            <a href="tel:${cleanPhone}" class="p-2.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-brand-700 transition active:scale-95" title="Telepon Customer">
+                                <i data-lucide="phone" class="w-4 h-4"></i>
+                            </a>` : ''}
+                            <button onclick="addToDeviceCalendar('${u.id}')" class="p-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 transition active:scale-95" title="Simpan ke Alarm / Kalender HP">
+                                <i data-lucide="bell-plus" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <button onclick="markServiceCompleted('${u.id}')" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="check-circle" class="w-3.5 h-3.5 text-brand-600"></i>
+                            <span>Selesai Servis & Jadwalkan +${u.cycleMonths} Bulan</span>
+                        </button>
+                    </div>
+                </article>
+                `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ==========================================
+        // CRUD FORM MODAL & KONTAK HP
+        // ==========================================
+        function openModal(unitToEdit = null) {
+            const modal = document.getElementById('unit-modal');
+            const title = document.getElementById('modal-title');
+            const form = document.getElementById('unit-form');
+            form.reset();
+
+            if (unitToEdit) {
+                title.textContent = 'Edit Jadwal Servis AC';
+                document.getElementById('unit-id').value = unitToEdit.id;
+                document.getElementById('customer-name').value = unitToEdit.customerName || '';
+                document.getElementById('customer-phone').value = unitToEdit.customerPhone || '';
+                document.getElementById('unit-name').value = unitToEdit.name || '';
+                document.getElementById('unit-brand').value = unitToEdit.brand || '';
+                document.getElementById('service-date').value = unitToEdit.serviceDate || '';
+                document.getElementById('visit-time').value = unitToEdit.visitTime || '09:00';
+                document.getElementById('cycle-months').value = unitToEdit.cycleMonths || 3;
+                document.getElementById('service-type').value = unitToEdit.serviceType || 'Cuci Steam AC';
+                document.getElementById('unit-notes').value = unitToEdit.notes || '';
+            } else {
+                title.textContent = 'Tambah Jadwal Servis AC';
+                document.getElementById('unit-id').value = '';
+                document.getElementById('service-date').value = todayLocalStr();
+                document.getElementById('visit-time').value = '09:00';
+            }
+
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeModal() {
+            document.getElementById('unit-modal').classList.add('hidden');
+        }
+
+        function saveUnit(e) {
+            e.preventDefault();
+            ensureAudioContext();
+
+            const id = document.getElementById('unit-id').value;
+            const payload = {
+                id: id || 'ac-' + Date.now(),
+                customerName: document.getElementById('customer-name').value.trim(),
+                customerPhone: document.getElementById('customer-phone').value.trim(),
+                name: document.getElementById('unit-name').value.trim(),
+                brand: document.getElementById('unit-brand').value.trim(),
+                serviceDate: document.getElementById('service-date').value,
+                visitTime: document.getElementById('visit-time').value,
+                cycleMonths: parseInt(document.getElementById('cycle-months').value, 10) || 3,
+                serviceType: document.getElementById('service-type').value,
+                notes: document.getElementById('unit-notes').value.trim()
+            };
+
+            if (id) {
+                const idx = units.findIndex(u => u.id === id);
+                if (idx !== -1) units[idx] = payload;
+                showToast('Jadwal kunjungan berhasil diperbarui!');
+            } else {
+                units.push(payload);
+                showToast('Jadwal baru berhasil ditambahkan!');
+            }
+
+            saveData();
+            renderUnits();
+            closeModal();
+        }
+
+        function editUnit(id) {
+            const found = units.find(u => u.id === id);
+            if (found) openModal(found);
+        }
+
+        function deleteUnit(id) {
+            if (!confirm('Hapus jadwal ini?')) return;
+            units = units.filter(u => u.id !== id);
+            saveData();
+            renderUnits();
+            showToast('Jadwal telah dihapus.', 'trash-2');
+        }
+
+        function markServiceCompleted(id) {
+            const idx = units.findIndex(u => u.id === id);
+            if (idx === -1) return;
+
+            const unit = units[idx];
+            const currentSched = new Date(unit.serviceDate + 'T00:00:00');
+            const baseDate = isNaN(currentSched.getTime()) ? new Date() : currentSched;
+            baseDate.setMonth(baseDate.getMonth() + (unit.cycleMonths || 3));
+
+            unit.serviceDate = toLocalDateStr(baseDate);
+            saveData();
+            renderUnits();
+            showToast(`Servis selesai! Jadwal berikutnya: ${formatIndoDate(unit.serviceDate)}`);
+        }
+
+        // Ambil Kontak Langsung dari HP (Contact Picker API)
+        async function pickCustomerContact() {
+            if ('contacts' in navigator && 'ContactsManager' in window) {
+                try {
+                    const contacts = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+                    if (contacts && contacts.length > 0) {
+                        const contact = contacts[0];
+                        if (contact.name && contact.name.length > 0) {
+                            document.getElementById('customer-name').value = contact.name[0];
+                        }
+                        if (contact.tel && contact.tel.length > 0) {
+                            document.getElementById('customer-phone').value = contact.tel[0];
+                        }
+                        showToast('Kontak berhasil dipilih!');
+                    }
+                } catch (err) {
+                    showToast('Pemilihan kontak dibatalkan.', 'info');
+                }
+            } else {
+                showToast('Browser ini belum mendukung akses kontak langsung, silakan ketik nomor HP.', 'info');
+                document.getElementById('customer-phone').focus();
+            }
+        }
+
+        // ==========================================
+        // SHARE JADWAL KE CUSTOMER (WHATSAPP / SHARE)
+        // ==========================================
+        function formatPhoneForWA(rawPhone) {
+            let digits = (rawPhone || '').replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('0')) {
+                digits = '62' + digits.slice(1);
+            } else if (digits.startsWith('8')) {
+                digits = '62' + digits;
+            }
+            return digits;
+        }
+
+        function shareToCustomer(id) {
+            const u = units.find(item => item.id === id);
+            if (!u) return;
+
+            const message =
+`Halo *${u.customerName || 'Bapak/Ibu'}*,
+Berikut konfirmasi jadwal kunjungan servis AC dari *Agung Teknik*:
+
+📅 *Tanggal:* ${formatIndoDate(u.serviceDate)}
+⏰ *Jam Kunjungan:* ${u.visitTime || '09:00'} WIB
+❄️ *Unit AC:* ${u.brand || 'Unit AC'}
+📍 *Lokasi:* ${u.name}
+🛠️ *Layanan:* ${u.serviceType || 'Cuci Steam AC'}
+${u.notes ? `📝 *Catatan:* ${u.notes}\n` : ''}
+Mohon konfirmasinya jika jadwal sudah sesuai. Terima kasih! 🙏
+*Agung Teknik*`;
+
+            const waPhone = formatPhoneForWA(u.customerPhone);
+            if (waPhone) {
+                const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
+                window.open(waUrl, '_blank');
+            } else if (navigator.share) {
+                navigator.share({
+                    title: 'Jadwal Servis AC - Agung Teknik',
+                    text: message
+                }).catch(() => {});
+            } else {
+                const waGeneric = `https://wa.me/?text=${encodeURIComponent(message)}`;
+                window.open(waGeneric, '_blank');
+            }
+        }
+
+        // Simpan ke Kalender / Alarm Sistem HP (.ics)
+        function addToDeviceCalendar(id) {
+            const u = units.find(item => item.id === id);
+            if (!u) return;
+
+            const dateClean = u.serviceDate.replace(/-/g, '');
+            const timeParts = (u.visitTime || '09:00').split(':');
+            const startHHMM = `${timeParts[0].padStart(2, '0')}${timeParts[1].padStart(2, '0')}00`;
+            const endHour = String((parseInt(timeParts[0], 10) + 1) % 24).padStart(2, '0');
+            const endHHMM = `${endHour}${timeParts[1].padStart(2, '0')}00`;
+
+            const icsContent = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Agung Teknik//Jadwal Servis AC//ID',
+                'BEGIN:VEVENT',
+                `UID:${u.id}-${dateClean}@agungteknik`,
+                `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
+                `DTSTART:${dateClean}T${startHHMM}`,
+                `DTEND:${dateClean}T${endHHMM}`,
+                `SUMMARY:Servis AC - ${u.customerName || u.name} (Agung Teknik)`,
+                `DESCRIPTION:Layanan: ${u.serviceType} | Unit: ${u.brand || '-'} | Telp: ${u.customerPhone || '-'}`,
+                `LOCATION:${u.name}`,
+                'BEGIN:VALARM',
+                'TRIGGER:-PT0M',
+                'ACTION:DISPLAY',
+                'DESCRIPTION:Waktunya Kunjungan Servis AC Agung Teknik!',
+                'END:VALARM',
+                'END:VEVENT',
+                'END:VCALENDAR'
+            ].join('\r\n');
+
+            const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Alarm_AC_${(u.customerName || 'Customer').replace(/\s+/g, '_')}.ics`;
+            link.click();
+            showToast('File pengingat kalender/alarm HP berhasil diunduh!', 'bell-plus');
+        }
+
+        // ==========================================
+        // NOTIFIKASI, PWA & DOWNLOAD
+        // ==========================================
+        async function requestBackgroundNotificationPermission() {
+            ensureAudioContext();
+            if (!('Notification' in window)) {
+                showToast('Browser Anda tidak mendukung notifikasi sistem.', 'alert-circle');
+                return;
+            }
+
+            try {
+                const permission = await Notification.requestPermission();
+                if (permission === 'granted') {
+                    showToast('Izin notifikasi aktif!', 'check-circle-2');
+                    sendSystemNotification(
+                        'Agung Teknik - Notifikasi Aktif',
+                        'Pengingat jadwal cuci AC siap berbunyi tepat pada jam kunjungan.'
+                    );
+                    syncSchedulesToServiceWorker();
+                } else {
+                    showToast('Izin notifikasi ditolak oleh browser.', 'bell-off');
+                }
+            } catch (err) {
+                showToast('Gagal meminta izin notifikasi.', 'alert-triangle');
+            }
+        }
+
+        function sendSystemNotification(title, body) {
+            try {
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                        navigator.serviceWorker.controller.postMessage({
+                            type: 'SHOW_NOTIFICATION',
+                            title,
+                            body
+                        });
+                    } else {
+                        new Notification(title, { body });
+                    }
+                }
+            } catch (e) {
+                console.warn('Notifikasi sistem gagal:', e);
+            }
+        }
+
+        function syncSchedulesToServiceWorker() {
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.controller.postMessage({
+                    type: 'SYNC_SCHEDULES',
+                    units
+                });
+            }
+        }
+
+        // Setup PWA: daftarkan service worker + tangkap prompt instal
+        function setupPWA() {
+            if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+                navigator.serviceWorker.register('sw.js').then(() => {
+                    if (!navigator.serviceWorker.controller) {
+                        navigator.serviceWorker.addEventListener('controllerchange', syncSchedulesToServiceWorker, { once: true });
+                    } else {
+                        syncSchedulesToServiceWorker();
+                    }
+                }).catch(err => console.warn('Service worker gagal didaftarkan:', err));
+            }
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                const btn = document.getElementById('btn-install-pwa');
+                if (btn) btn.classList.remove('hidden');
+            });
+
+            window.addEventListener('appinstalled', () => {
+                const btn = document.getElementById('btn-install-pwa');
+                if (btn) btn.classList.add('hidden');
+            });
+        }
+
+        async function triggerInstallPWA() {
+            await requestBackgroundNotificationPermission();
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    showToast('Aplikasi Agung Teknik berhasil diinstal!', 'smartphone');
+                }
+                deferredInstallPrompt = null;
+            } else {
+                showToast('Gunakan menu browser "Tambahkan ke Layar Utama" untuk menginstal.', 'smartphone');
+            }
+        }
+
+        // Download File Aplikasi HTML Mandiri (dari salinan asli, bukan DOM yang sudah dirender)
+        function downloadStandaloneApp() {
+            let htmlContent = PRISTINE_HTML;
+            try {
+                const doc = new DOMParser().parseFromString(PRISTINE_HTML, 'text/html');
+                // Buang style hasil injeksi Tailwind CDN & manifest sementara
+                doc.querySelectorAll('style:not(#app-style)').forEach(el => el.remove());
+                doc.querySelectorAll('link[rel="manifest"]').forEach(el => el.remove());
+                htmlContent = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+            } catch (e) { /* pakai salinan mentah */ }
+
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'AgungTeknik_Aplikasi_Jadwal_AC.html';
+            link.click();
+            showToast('File aplikasi berhasil diunduh ke perangkat Anda!', 'download');
+        }
+
+        // Backup & Restore Data JSON
+        function exportBackupData() {
+            const blob = new Blob([JSON.stringify(units, null, 2)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `Backup_Jadwal_AgungTeknik_${todayLocalStr()}.json`;
+            link.click();
+            showToast('Backup data jadwal berhasil diunduh!', 'database-backup');
+        }
+
+        function importBackupData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        units = imported;
+                        saveData();
+                        renderUnits();
+                        showToast(`Berhasil memulihkan ${units.length} jadwal AC!`);
+                    } else {
+                        showToast('Format file backup tidak valid.', 'alert-triangle');
+                    }
+                } catch (err) {
+                    showToast('Gagal membaca file backup JSON.', 'alert-triangle');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // ==========================================
+        // JALANKAN SAAT HALAMAN DIMUAT
+        // ==========================================
+        window.onload = function() {
+            loadData();
+            setupPWA();
+            renderUnits();
+            if (window.lucide) lucide.createIcons();
+
+            document.body.addEventListener('click', ensureAudioContext, { once: true });
+            document.body.addEventListener('touchstart', ensureAudioContext, { once: true });
+
+            checkScheduledAlarms();
+            setInterval(checkScheduledAlarms, 5000);
+        };
+    </script>
+</body>
+</html>
